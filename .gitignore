@@ -1,0 +1,8 @@
+/target/
+/reports/*
+!/reports/.gitkeep
+.env
+.env.*
+.DS_Store
+*.pcap
+*.pcapng
