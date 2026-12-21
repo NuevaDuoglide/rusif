@@ -743,6 +743,7 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "critical-section",
  "csv",
  "hickory-proto",
  "rand",
