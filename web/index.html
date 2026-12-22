@@ -9,179 +9,244 @@
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
+  <a id="skip-link" class="skip-link" href="#main-content">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="#scan" class="brand" aria-label="Rusif home">RUSIF</a>
+      <a href="#scan" class="brand" aria-label="Rusif home">RUSIF<span>DNS DIAGNOSTICS</span></a>
       <nav aria-label="Main navigation" class="nav">
         <a href="#scan" data-nav="scan" aria-current="page">New scan</a>
         <a href="#results" data-nav="results">Results</a>
         <a href="#about" data-nav="about">About</a>
       </nav>
-      <div class="runtime" id="runtime-status" aria-live="polite">CONNECTING</div>
+      <div class="connection">
+        <span class="runtime" id="runtime-status" aria-live="polite">CONNECTING</span>
+        <button id="refresh-health" type="button" class="header-button">Check connection</button>
+      </div>
     </div>
   </header>
-  <main class="workspace">
+  <main class="workspace" id="main-content" tabindex="-1">
+    <section id="activity-panel" class="activity-panel" hidden aria-labelledby="activity-title">
+      <div>
+        <strong id="activity-title">Scan running</strong>
+        <p id="activity-message" aria-live="polite"></p>
+      </div>
+      <span id="activity-time" class="mono" aria-hidden="true" hidden></span>
+    </section>
     <section id="scan-view" data-view="scan" aria-labelledby="scan-heading">
       <div class="page-heading">
         <div>
-          <p class="eyebrow">DNS DIAGNOSTICS / LOCAL</p>
           <h1 id="scan-heading">New scan</h1>
-          <p>Configure a DNS measurement across one or more resolvers.</p>
+          <p>Measure DNS resolver reliability, latency and response consistency.</p>
         </div>
-        <div class="stage-label">STAGE 05 · LOCAL API</div>
       </div>
-
       <form id="scan-form">
-        <div class="form-grid">
-          <fieldset class="panel">
-            <legend>Domains</legend>
-            <label for="domains">Domain names</label>
-            <p class="field-note" id="domain-help">One per line. Up to 10 unique domains.</p>
-            <textarea id="domains" name="domains" required rows="6" maxlength="3000"
-                      aria-describedby="domain-help" spellcheck="false" autocapitalize="none">example.com
+        <fieldset class="settings" id="scan-settings">
+          <legend class="sr-only">Scan configuration</legend>
+          <div class="form-grid">
+            <fieldset class="panel">
+              <legend>Domains</legend>
+              <label for="domains">Domain names</label>
+              <p class="field-note" id="domain-help">One per line. Up to 10 unique domains.</p>
+              <textarea id="domains" name="domains" required rows="6" maxlength="3000"
+                        aria-describedby="domain-help" spellcheck="false" autocapitalize="none">example.com
 itb.ac.id
 icann.org</textarea>
-            <div class="field-bottom">
-              <span class="mono" id="domain-count">3 domains</span>
-              <button type="button" class="text-button" id="restore-domains">Restore examples</button>
-            </div>
-          </fieldset>
-
-          <fieldset class="panel">
-            <legend>DNS resolvers</legend>
-            <label class="check-row">
-              <input type="checkbox" name="resolver" value="cloudflare" checked>
-              <span>Cloudflare <small>1.1.1.1:53</small></span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" name="resolver" value="google" checked>
-              <span>Google <small>8.8.8.8:53</small></span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="custom-enabled">
-              <span>Custom resolver</span>
-            </label>
-            <div class="custom-fields" id="custom-fields" hidden>
-              <label for="custom-name">Resolver name</label>
-              <input id="custom-name" value="custom" maxlength="32" disabled>
-              <label for="custom-endpoint">IP address and port</label>
-              <input id="custom-endpoint" placeholder="192.168.1.1:53" maxlength="80"
-                     aria-describedby="endpoint-help" disabled>
-              <small id="endpoint-help">IPv6: [::1]:5353</small>
-            </div>
-            <p class="field-note resolver-note">Selected resolvers will receive DNS queries in later stages.</p>
-          </fieldset>
-        </div>
-
-        <div class="form-grid">
-          <fieldset class="panel">
-            <legend>Query type</legend>
-            <div class="inline-options">
-              <label class="check-row"><input type="checkbox" name="qtype" value="A" checked> A</label>
-              <label class="check-row"><input type="checkbox" name="qtype" value="AAAA"> AAAA</label>
-            </div>
-            <p class="field-note">IPv4 and IPv6 address records.</p>
-          </fieldset>
-          <fieldset class="panel">
-            <legend>Sampling</legend>
-            <label for="attempts">Attempts per combination</label>
-            <div class="attempt-layout">
-              <input id="attempts" type="number" min="1" max="10" step="1" value="5" required>
-              <span class="field-note">1–10 attempts</span>
-            </div>
-          </fieldset>
-        </div>
-
-        <details class="advanced">
-          <summary>Advanced settings</summary>
-          <div class="advanced-grid">
-            <div class="field">
-              <label for="timeout">Timeout (ms)</label>
-              <input id="timeout" type="number" min="100" max="5000" step="1" value="2000" required>
-              <small>100–5000 milliseconds</small>
-            </div>
-            <div class="field">
-              <label for="concurrency">Concurrency</label>
-              <input id="concurrency" type="number" min="1" max="8" step="1" value="4" required>
-              <small>1–8 simultaneous attempts</small>
-            </div>
-            <div class="field">
-              <label for="transport">Transport</label>
-              <select id="transport">
-                <option value="auto">Auto (UDP → TCP)</option>
-                <option value="udp">UDP only</option>
-                <option value="tcp">TCP only</option>
-              </select>
-              <small>90-second overall budget (planned)</small>
-            </div>
+              <div class="field-bottom">
+                <span class="mono" id="domain-count">3 domains</span>
+                <button type="button" class="text-button" id="restore-domains">Restore examples</button>
+              </div>
+            </fieldset>
+            <fieldset class="panel">
+              <legend>DNS resolvers</legend>
+              <label class="check-row">
+                <input type="checkbox" name="resolver" value="cloudflare" checked>
+                <span>Cloudflare <small>1.1.1.1:53</small></span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="resolver" value="google" checked>
+                <span>Google <small>8.8.8.8:53</small></span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="custom-enabled">
+                <span>Custom resolver</span>
+              </label>
+              <div class="custom-fields" id="custom-fields" hidden>
+                <label for="custom-name">Resolver name</label>
+                <input id="custom-name" value="custom" maxlength="32" disabled>
+                <label for="custom-endpoint">IP address and port</label>
+                <input id="custom-endpoint" placeholder="192.168.1.1:53" maxlength="80" aria-describedby="endpoint-help" disabled>
+                <small id="endpoint-help">IPv6: [::1]:5353 · Loopback: 127.0.0.1:53535</small>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="custom-enabled-2">
+                <span>Custom resolver 2</span>
+              </label>
+              <div class="custom-fields" id="custom-fields-2" hidden>
+                <label for="custom-name-2">Second resolver name</label>
+                <input id="custom-name-2" value="custom2" maxlength="32" disabled>
+                <label for="custom-endpoint-2">Second IP address and port</label>
+                <input id="custom-endpoint-2" placeholder="127.0.0.1:53536" maxlength="80" disabled>
+              </div>
+              <p class="field-note resolver-note">Queries are sent only when you choose Run scan.</p>
+            </fieldset>
           </div>
-        </details>
-
+          <div class="form-grid secondary-grid">
+            <fieldset class="panel">
+              <legend>Query type</legend>
+              <div class="inline-options">
+                <label class="check-row"><input type="checkbox" name="qtype" value="A" checked> A</label>
+                <label class="check-row"><input type="checkbox" name="qtype" value="AAAA"> AAAA</label>
+              </div>
+              <p class="field-note">IPv4 and IPv6 address records.</p>
+            </fieldset>
+            <fieldset class="panel">
+              <legend>Sampling</legend>
+              <label for="attempts">Attempts per combination</label>
+              <div class="attempt-layout">
+                <input id="attempts" type="number" min="1" max="10" step="1" value="5" required>
+                <span class="field-note">1–10 attempts</span>
+              </div>
+            </fieldset>
+          </div>
+          <details class="advanced">
+            <summary>Advanced settings</summary>
+            <div class="advanced-grid">
+              <div class="field">
+                <label for="timeout">Timeout (ms)</label>
+                <input id="timeout" type="number" min="100" max="5000" step="1" value="2000" required>
+                <small>100–5000 ms per attempt</small>
+              </div>
+              <div class="field">
+                <label for="concurrency">Concurrency</label>
+                <input id="concurrency" type="number" min="1" max="8" step="1" value="4" required>
+                <small>One active query per resolver</small>
+              </div>
+              <div class="field">
+                <label for="transport">Transport</label>
+                <select id="transport">
+                  <option value="auto">Auto (UDP → TCP)</option>
+                  <option value="udp">UDP only</option>
+                  <option value="tcp">TCP only</option>
+                </select>
+                <small>90-second engine budget</small>
+              </div>
+            </div>
+          </details>
+        </fieldset>
         <div class="action-bar">
           <div>
-            <p class="metric-label">PLANNED ATTEMPTS</p>
+            <p class="metric-label">Planned attempts</p>
             <div class="attempt-value mono" id="planned-count">30</div>
             <p class="field-note" id="workload-note">Estimated before server validation · Limit 200</p>
           </div>
           <div class="action-side">
-            <button id="validate-button" class="primary-button" type="submit" disabled>Validate plan</button>
-            <small>Plan validation does not send DNS packets.</small>
+            <div class="button-row">
+              <button id="validate-button" class="secondary-button" type="button" disabled>Validate plan</button>
+              <button id="run-button" class="primary-button" type="submit" disabled>Run scan</button>
+            </div>
+            <small>Scan sends DNS queries. Validation is a dry run.</small>
           </div>
         </div>
         <p class="form-message" id="form-message" aria-live="polite" hidden></p>
       </form>
-
       <section id="plan-panel" class="validated-plan" aria-labelledby="plan-heading" hidden>
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">DRY RUN / VALIDATED</p>
-            <h2 id="plan-heading">Scan plan</h2>
-          </div>
+          <div><h2 id="plan-heading">Validated plan</h2><p class="field-note">No DNS packets sent.</p></div>
           <button class="secondary-button" id="download-plan" type="button">Download plan JSON</button>
         </div>
         <div class="plan-summary">
-          <div><span>DOMAINS</span><strong class="mono" id="plan-domains">—</strong></div>
-          <div><span>RESOLVERS</span><strong class="mono" id="plan-resolvers">—</strong></div>
-          <div><span>QUERY TYPES</span><strong class="mono" id="plan-qtypes">—</strong></div>
-          <div><span>ATTEMPTS</span><strong class="mono" id="plan-attempts">—</strong></div>
+          <div><span>Domains</span><strong class="mono" id="plan-domains">—</strong></div>
+          <div><span>Resolvers</span><strong class="mono" id="plan-resolvers">—</strong></div>
+          <div><span>Query types</span><strong class="mono" id="plan-qtypes">—</strong></div>
+          <div><span>Attempts</span><strong class="mono" id="plan-attempts">—</strong></div>
         </div>
         <dl class="plan-details" id="plan-details"></dl>
-        <p class="field-note">This is a configuration artifact, not a measurement report.</p>
       </section>
     </section>
+
     <section id="results-view" data-view="results" aria-labelledby="results-heading" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">DNS DIAGNOSTICS / LOCAL</p><h1 id="results-heading">Results</h1></div>
-        <div class="stage-label">STAGE 05 · LOCAL API</div>
+      <div class="page-heading results-heading">
+        <div>
+          <h1 id="results-heading" tabindex="-1">Results</h1>
+          <p id="results-subtitle">Run a scan or load the report retained by the local API.</p>
+        </div>
+        <div class="button-row">
+          <button class="secondary-button" id="load-latest" type="button">Load latest</button>
+          <button class="primary-button" id="download-report" type="button" disabled>Download JSON</button>
+        </div>
       </div>
-      <div class="empty-state">
+      <p id="results-message" class="form-message result-message" aria-live="polite" hidden></p>
+      <div id="empty-results" class="empty-state">
         <h2>No measurements yet</h2>
-        <p>Live measurements are available through the local scan API. The browser results interface will be connected in Stage 6.</p>
+        <p>Configure a scan to compare DNS resolvers from this machine.</p>
         <a href="#scan" class="secondary-button">New scan</a>
       </div>
-    </section>
-    <section id="about-view" data-view="about" aria-labelledby="about-heading" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">DNS DIAGNOSTICS / LOCAL</p><h1 id="about-heading">About Rusif</h1></div>
-        <div class="stage-label">VERSION <span id="about-version">0.1.0</span></div>
+
+      <div id="report-panel" hidden>
+        <div class="report-meta">
+          <div><strong id="report-status">—</strong> <span id="report-duration" class="mono"></span></div>
+          <p id="report-identity" class="mono"></p>
+        </div>
+        <p id="report-notice" class="report-notice" hidden></p>
+        <div class="metric-grid" aria-label="Scan outcome summary">
+          <div class="metric"><span>Planned attempts</span><strong id="metric-planned" class="mono">—</strong></div>
+          <div class="metric"><span>Completed attempts</span><strong id="metric-completed" class="mono">—</strong><small id="metric-completed-detail"></small></div>
+          <div class="metric"><span>Valid DNS replies</span><strong id="metric-replies" class="mono">—</strong><small id="metric-replies-detail"></small></div>
+          <div class="metric"><span>Incomplete jobs</span><strong id="metric-incomplete" class="mono">—</strong><small id="metric-incomplete-detail"></small></div>
+        </div>
+
+        <section class="result-section" aria-labelledby="resolver-heading">
+          <div class="section-heading"><div><h2 id="resolver-heading">Resolver comparison</h2><p class="field-note">Reply rates over completed attempts. Latency uses valid complete replies only.</p></div></div>
+          <div class="table-scroll" tabindex="0" aria-label="Resolver comparison table">
+            <table>
+              <thead><tr><th scope="col">Resolver</th><th scope="col">Completed</th><th scope="col">Replies</th><th scope="col">Reply rate</th><th scope="col">Timeouts</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">Fallbacks</th></tr></thead>
+              <tbody id="resolver-rows"></tbody>
+            </table>
+          </div>
+          <div class="latency-chart">
+            <div class="chart-heading"><h3>Median reply latency</h3><p id="chart-scale" class="field-note mono"></p></div>
+            <div id="latency-bars"></div>
+            <p class="field-note">Sample size is shown beside each median. N/A means no valid latency sample.</p>
+          </div>
+        </section>
+
+        <section class="result-section" aria-labelledby="comparison-heading">
+          <div class="section-heading"><div><h2 id="comparison-heading">Response consistency</h2><p class="field-note">Comparison of observed RCODE and address sets, not a verdict on interference or resolver quality.</p></div></div>
+          <div class="table-scroll" tabindex="0" aria-label="Response consistency table">
+            <table><thead><tr><th scope="col">Domain</th><th scope="col">Type</th><th scope="col">Observation</th><th scope="col">Coverage</th><th scope="col">Evidence</th></tr></thead><tbody id="comparison-rows"></tbody></table>
+          </div>
+        </section>
+
+        <section class="result-section" aria-labelledby="samples-heading">
+          <div class="section-heading sample-heading">
+            <div><h2 id="samples-heading">Raw samples</h2><p class="field-note" id="sample-count" aria-live="polite"></p></div>
+            <div class="filter-row">
+              <div><label for="resolver-filter">Resolver</label><select id="resolver-filter"><option value="">All resolvers</option></select></div>
+              <div><label for="outcome-filter">Outcome</label><select id="outcome-filter"><option value="">All outcomes</option><option value="response">Response</option><option value="timeout">Timeout</option><option value="network_error">Network error</option><option value="invalid_response">Invalid response</option><option value="truncated">Truncated</option><option value="tcp_fallback_failed">TCP fallback failed</option><option value="budget_cancelled">Budget cancelled</option><option value="not_started">Not started</option><option value="engine_error">Engine error</option></select></div>
+            </div>
+          </div>
+          <div class="table-scroll" tabindex="0" aria-label="Raw DNS sample table">
+            <table><thead><tr><th scope="col">#</th><th scope="col">Domain / type</th><th scope="col">Resolver</th><th scope="col">Attempt</th><th scope="col">Outcome</th><th scope="col">Transport</th><th scope="col">Duration</th><th scope="col">RCODE / evidence</th></tr></thead><tbody id="sample-rows"></tbody></table>
+          </div>
+          <p class="field-note table-note">Raw durations include transport failures; they are not all latency samples. Download JSON for the full evidence.</p>
+        </section>
       </div>
+    </section>
+
+    <section id="about-view" data-view="about" aria-labelledby="about-heading" hidden>
+      <div class="page-heading"><div><h1 id="about-heading">About Rusif</h1><p>Local-first DNS diagnostics.</p></div></div>
       <div class="about-content">
         <h2>Purpose</h2>
-        <p>Rusif is a Rust-powered DNS diagnostics utility for measuring resolver reliability, latency and response consistency from a defined network vantage point.</p>
-        <h2>Current capabilities</h2>
-        <p>Rusif validates and exports scan plans here. The local API can run DNS scans and return a JSON report. Browser scan controls and results are planned for Stage 6.</p>
+        <p>Rust-powered measurements of DNS resolver reliability, latency and response consistency from a defined network vantage point.</p>
         <h2>Methodology</h2>
-        <p>The engine records valid replies, timeouts and DNS response-code differences. Different answers can be legitimate and do not alone establish interference.</p>
+        <p>Valid negative DNS replies count as replies but not as returned addresses. Latency statistics use only complete replies. Different response sets can be legitimate and do not alone establish interference.</p>
         <h2>Local mode</h2>
-        <p>The Rust backend listens on loopback only. No database, external frontend dependencies, or public hosting are required.</p>
+        <p>The Rust backend listens on loopback. A scan sends DNS queries only to the selected endpoints. Reports are retained in memory until replaced or the server stops. Download JSON to preserve an experiment.</p>
+        <h2>Version</h2>
+        <p class="mono" id="about-version">0.1.0</p>
       </div>
     </section>
   </main>
-  <footer class="footer">
-    <div class="footer-inner">
-      <span>RUSIF <span id="footer-version">0.1.0</span> / Local diagnostics</span>
-      <span>Stage 5 · Local API</span>
-    </div>
-  </footer>
+  <footer class="footer"><div class="footer-inner"><span>RUSIF <span id="footer-version">0.1.0</span> / Local diagnostics</span><span>Rust · Axum · Tokio</span></div></footer>
 </body>
 </html>

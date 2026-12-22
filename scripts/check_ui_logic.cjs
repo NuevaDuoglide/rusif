@@ -1,124 +1,141 @@
-// Lightweight DOM/fetch test double; no real browser or Rust backend.
-// Run with: node scripts/check_ui_logic.cjs
+// Stage 6 regression: real app.js with a small deterministic DOM/fetch double.
+// Browser rendering is checked separately by check_ui_mock.py.
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const {performance} = require("node:perf_hooks");
 const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "web/index.html"), "utf8");
 const css = fs.readFileSync(path.join(root, "web/app.css"), "utf8");
 const js = fs.readFileSync(path.join(root, "web/app.js"), "utf8");
-const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
-assert.equal(new Set(ids).size, ids.length, "duplicate element IDs");
-for (const match of js.matchAll(/byId\("([^"]+)"\)/g)) {
-  assert(ids.includes(match[1]), `missing #${match[1]}`);
-}
-for (const match of html.matchAll(/\bfor="([^"]+)"/g)) {
-  assert(ids.includes(match[1]), `label missing input: ${match[1]}`);
-}
+const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+assert.equal(new Set(ids).size, ids.length);
+for (const m of js.matchAll(/byId\("([^"]+)"\)/g)) assert(ids.includes(m[1]), "missing #" + m[1]);
+for (const m of html.matchAll(/\bfor="([^"]+)"/g)) assert(ids.includes(m[1]), "missing label " + m[1]);
 assert.deepEqual([...new Set(css.match(/#[0-9a-fA-F]{6}\b/g))].sort(), ["#00171f", "#003459", "#ffffff"]);
-assert(!/\binnerHTML\s*=/.test(js), "user strings should not be assigned to innerHTML");
-assert(!/<script[^>]*>[^<]+<\/script>/.test(html), "no inline scripts");
-console.log("PASS: HTML IDs, labels, three-color CSS and external scripts");
+assert(!/\binnerHTML\s*=/.test(js));
+assert(!/<script[^>]*>[^<]+<\/script>/.test(html));
+assert(!/\bstyle=/.test(html));
+console.log("PASS: HTML IDs, labels, palette, external scripts");
 
 class Element {
   constructor() {
     this.value = ""; this.checked = false; this.hidden = false; this.disabled = false;
     this.textContent = ""; this.listeners = {}; this.attributes = {}; this.children = [];
-    this.dataset = {};
+    this.dataset = {}; this.className = "";
   }
-  addEventListener(event, handler) { this.listeners[event] = handler; }
-  setAttribute(key, value) { this.attributes[key] = value; }
-  removeAttribute(key) { delete this.attributes[key]; }
-  replaceChildren() { this.children = []; }
+  get firstChild() { return this.children[0]; }
+  addEventListener(e, handler) { this.listeners[e] = handler; }
+  setAttribute(k,v) { this.attributes[k] = v; }
+  removeAttribute(k) { delete this.attributes[k]; }
+  replaceChildren(...children) { this.children = children; }
   append(...children) { this.children.push(...children); }
   appendChild(child) { this.children.push(child); }
+  focus() {}
+  click() { return this.listeners.click?.({preventDefault(){}}); }
   remove() {}
-  click() { this.listeners.click?.(); }
 }
 const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
 const set = (id, value) => { elements[id].value = String(value); };
-set("domains", "example.com\nitb.ac.id\nicann.org");
-set("attempts", 5); set("timeout", 2000); set("concurrency", 4); set("transport", "auto");
-set("custom-name", "custom");
-const select = { resolver: ["cloudflare", "google"], qtype: ["A"] };
-const nav = ["scan", "results", "about"].map(view => Object.assign(new Element(), {dataset:{nav:view}}));
-const views = ["scan", "results", "about"].map(view => Object.assign(new Element(), {dataset:{view}}));
+set("domains", "example.com\nitb.ac.id\nicann.org"); set("attempts", 5);
+set("timeout", 2000); set("concurrency", 4); set("transport", "auto");
+set("custom-name", "custom"); set("custom-name-2", "custom2");
+const selected = { resolver:["cloudflare","google"], qtype:["A"] };
+const nav = ["scan","results","about"].map(view => Object.assign(new Element(),{dataset:{nav:view}}));
+const views = ["scan","results","about"].map(view => Object.assign(new Element(),{dataset:{view}}));
 const form = elements["scan-form"];
-form.querySelectorAll = (selector) => {
-  const key = selector.match(/name="([^"]+)"/)?.[1];
-  return (select[key] || []).map(value => ({value}));
-};
+form.querySelectorAll = selector => (selected[selector.match(/name="([^"]+)"/)?.[1]] || []).map(value=>({value}));
 form.reportValidity = () => true;
-let captured = null;
-let forceError = false;
+let captured, lastReport;
+let forceError = false, scanMode = "complete", pendingResolver;
+let scanCalls = 0, healthOffline = false;
 const location = {hash:"#scan"};
-const windowListeners = {};
+const listeners = {};
+const response = (status,data) => ({ok:status>=200&&status<300,status,json:async()=>data});
+function report(partial = false) {
+  const resolver = {name:"fixture", endpoint:"127.0.0.1:53535"};
+  const planned = 2, completed = partial ? 1 : 2;
+  const sample = n => ({
+    sequence:n,job:{resolver,domain:"example.com.",qtype:"A",attempt:n},
+    status:partial&&n===2?"budget_cancelled":"completed",
+    attempt:partial&&n===2?null:{outcome:"response",initial_transport:"udp",final_transport:"udp",tcp_fallback:false,elapsed_ms:2,response:{rcode_name:"NOERROR",observed_addresses:["192.0.2.10"]}}
+  });
+  return {
+    stage:5,schema_version:1,report_id:"0".repeat(32),
+    run:{stage:4,status:partial?"partial":"complete",elapsed_ms:10,started_at_unix_ms:0,measurement_vantage_point:"browser_mock_fixture",
+      counts:{planned,started:2,completed,budget_cancelled:partial?1:0,not_started:0,engine_errors:0}, samples:[sample(1),sample(2)]},
+    resolver_summaries:[{resolver,planned,completed,valid_replies:completed,address_replies:completed,timeouts:0,fallback_timeouts:0,tcp_fallbacks:0,reply_rate_pct:100,latency:{p50_ms:2,p95_ms:2,sample_size:completed}}],
+    comparisons:[{domain:"example.com.",qtype:"A",status:"insufficient_data",comparable_resolvers:1,planned_resolvers:1,resolvers:[{resolver,complete_replies:completed,signatures:[{rcode:0,addresses:["192.0.2.10"]}]}]}]
+  };
+}
 const context = vm.createContext({
-  document: {
-    getElementById: (id) => elements[id],
-    querySelectorAll: (selector) => selector === "[data-view]" ? views : nav,
-    createElement: () => new Element(),
-    body: new Element()
-  },
-  window: {addEventListener: (key, handler)=>{windowListeners[key]=handler;}},
-  location, console, Blob, URL, setTimeout,
-  fetch: async (url, options) => {
-    if (url === "/api/v1/health") return {ok:true,json:async()=>({stage:5, measurement_enabled:true,status:"ready",version:"0.1.0"})};
-    assert.equal(url, "/api/v1/plans");
-    captured = JSON.parse(options.body);
-    if (forceError) return {ok:false,status:400,json:async()=>({error:{field:"domains",message:"Invalid DNS hostname"}})};
-    return {ok:true,json:async()=>({
-      ...captured, domains: captured.domains.map(x=>x+"."),
-      stage:1, dry_run:true, planned_attempts:captured.domains.length*captured.resolvers.length*captured.qtypes.length*captured.attempts,
-      overall_budget_ms:90000
-    })};
+  document:{getElementById:id=>elements[id],querySelectorAll:sel=>sel==="[data-view]"?views:nav,createElement:()=>new Element(),body:new Element()},
+  window:{addEventListener:(key,handler)=>{listeners[key]=handler;}},
+  location,console,Blob,URL,AbortController,performance,setTimeout,clearTimeout,setInterval,clearInterval,
+  fetch:async (url,opts)=>{
+    if(url==="/api/v1/health"){
+      if(healthOffline) throw new Error("offline");
+      return response(200,{stage:5,measurement_enabled:true,status:"ready",scan_busy:false,version:"0.1.0",overall_budget_ms:90000});
+    }
+    if(url==="/api/v1/scans/latest") return lastReport?response(200,lastReport):response(404,{error:{message:"Not found"}});
+    captured = JSON.parse(opts.body);
+    if(url==="/api/v1/plans"){
+      if(forceError) return response(400,{error:{field:"domains",message:"Invalid DNS hostname"}});
+      return response(200,{...captured,domains:captured.domains.map(x=>x+"."),stage:1,dry_run:true,planned_attempts:captured.domains.length*captured.resolvers.length*captured.qtypes.length*captured.attempts,overall_budget_ms:90000});
+    }
+    assert.equal(url,"/api/v1/scans"); scanCalls++;
+    if(scanMode==="busy") return response(409,{error:{message:"Another scan is running."}});
+    if(scanMode==="invalid") return response(200,{stage:5});
+    if(scanMode==="deferred") await new Promise(resolve=>{pendingResolver=resolve;});
+    lastReport = report(scanMode==="partial");
+    return response(200,lastReport);
   }
 });
-vm.runInContext(js, context, {filename:"app.js"});
-const nextTick = () => new Promise(resolve => setImmediate(resolve));
+vm.runInContext(js,context,{filename:"app.js"});
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const submit=()=>form.listeners.submit({preventDefault(){}});
+const validate=()=>elements["validate-button"].click();
+(async()=>{
+  await tick();
+  assert.equal(elements["runtime-status"].textContent,"LOCAL / READY");
+  assert.equal(elements["planned-count"].textContent,"30");
+  assert.equal(scanCalls,0);
+  selected.qtype.push("AAAA"); form.listeners.change();
+  assert.equal(elements["planned-count"].textContent,"60");
+  elements["custom-enabled"].checked=true;set("custom-endpoint","127.0.0.1:53535");form.listeners.change();
+  elements["custom-enabled-2"].checked=true;set("custom-endpoint-2","127.0.0.1:53536");form.listeners.change();
+  assert.equal(elements["planned-count"].textContent,"120");
+  elements["custom-enabled"].checked=elements["custom-enabled-2"].checked=false;form.listeners.change();
+  assert.equal(elements["planned-count"].textContent,"60");
+  await validate();assert.equal(elements["plan-panel"].hidden,false);assert.equal(elements["plan-attempts"].textContent,"60");
+  assert.equal(scanCalls,0);form.listeners.input();assert.equal(elements["plan-panel"].hidden,true);
+  forceError=true;await validate();assert.match(elements["form-message"].textContent,/Invalid DNS hostname/);forceError=false;
+  set("attempts",10);set("domains",Array.from({length:10},(_,i)=>"host"+i+".example").join("\n"));form.listeners.change();
+  assert.equal(elements["planned-count"].textContent,"400");assert.equal(elements["run-button"].disabled,true);
+  set("attempts",1);set("domains","example.com");form.listeners.change();
+  console.log("PASS: safe default, two custom resolvers, workload, dry-run and error");
 
-(async ()=>{
-  await nextTick();
-  assert.equal(elements["runtime-status"].textContent, "LOCAL / READY");
-  assert.equal(elements["planned-count"].textContent, "30");
-  assert.equal(elements["validate-button"].disabled, false);
-  select.qtype.push("AAAA");
-  form.listeners.change();
-  assert.equal(elements["planned-count"].textContent, "60");
-  elements["custom-enabled"].checked = true;
-  set("custom-endpoint", "127.0.0.1:5353");
-  form.listeners.change();
-  assert.equal(elements["planned-count"].textContent, "90");
-  assert.equal(elements["custom-fields"].hidden, false);
-  elements["custom-enabled"].checked = false;
-  form.listeners.change();
-  assert.equal(elements["planned-count"].textContent, "60");
-  console.log("PASS: default, QTYPE and custom resolver workload");
+  scanMode="deferred";const pending=submit();await tick();
+  assert.equal(elements["run-button"].disabled,true);assert.equal(elements["scan-settings"].disabled,true);
+  assert.equal(elements["activity-panel"].hidden,false);await submit();assert.equal(scanCalls,1);
+  pendingResolver();await pending;
+  assert.equal(elements["report-panel"].hidden,false);assert.equal(elements["metric-planned"].textContent,"2");
+  assert.equal(elements["download-report"].disabled,false);assert.equal(location.hash,"#results");
+  assert.equal(elements["sample-rows"].children.length,2);
+  console.log("PASS: one explicit scan, disabled controls, complete report and sample rendering");
 
-  await form.listeners.submit({preventDefault(){}});
-  assert.equal(captured.domains.length, 3);
-  assert.equal(captured.qtypes.length, 2);
-  assert.equal(elements["plan-panel"].hidden, false);
-  assert.equal(elements["plan-attempts"].textContent, "60");
-  form.listeners.input();
-  assert.equal(elements["plan-panel"].hidden, true);
-  console.log("PASS: API request and validated plan state using fixture");
-
-  forceError = true;
-  await form.listeners.submit({preventDefault(){}});
-  assert.match(elements["form-message"].textContent, /Invalid DNS hostname/);
-  assert.equal(elements["plan-panel"].hidden, true);
-  set("domains", Array.from({length:10},(_,i)=>`host${i}.example`).join("\n"));
-  set("attempts", 10);
-  form.listeners.change();
-  assert.equal(elements["planned-count"].textContent, "400");
-  assert.equal(elements["validate-button"].disabled, true);
-  location.hash="#results";
-  windowListeners.hashchange();
-  assert.equal(views[1].hidden,false);
-  assert.equal(views[0].hidden,true);
-  console.log("PASS: validation error, workload limit and navigation");
-  console.log("UI LOGIC CHECK: PASS (DOM/fetch test double, not a rendered browser).");
-})().catch(error=>{console.error(error);process.exitCode=1;});
+  scanMode="partial";await submit();
+  assert.match(elements["report-status"].textContent,/Partial/);assert.equal(elements["metric-incomplete"].textContent,"1");
+  set("outcome-filter","budget_cancelled");elements["outcome-filter"].listeners.change();
+  assert.equal(elements["sample-count"].textContent,"Showing 1 of 2 planned samples.");
+  scanMode="invalid";await submit();assert.match(elements["activity-message"].textContent,/Unexpected scan report/);
+  assert.equal(elements["metric-incomplete"].textContent,"1");
+  scanMode="busy";await submit();assert.match(elements["activity-message"].textContent,/Another scan/);
+  healthOffline=true;await elements["refresh-health"].click();
+  assert.equal(elements["runtime-status"].textContent,"BACKEND OFFLINE");assert.equal(elements["run-button"].disabled,true);
+  healthOffline=false;await elements["refresh-health"].click();assert.equal(elements["runtime-status"].textContent,"LOCAL / READY");
+  console.log("PASS: partial/filter, malformed report, busy, offline/reconnect");
+  console.log("UI LOGIC: PASS (DOM/fetch fixture, not Rust runtime or rendered browser)");
+})().catch(err=>{console.error(err);process.exitCode=1;});
