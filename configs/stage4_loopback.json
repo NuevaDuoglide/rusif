@@ -1,0 +1,12 @@
+{
+  "domains": ["example.com"],
+  "resolvers": [
+    {"name": "local_full", "endpoint": "127.0.0.1:53535"},
+    {"name": "local_truncate", "endpoint": "127.0.0.1:53536"}
+  ],
+  "qtypes": ["A", "AAAA"],
+  "attempts": 3,
+  "timeout_ms": 1000,
+  "concurrency": 2,
+  "transport": "auto"
+}

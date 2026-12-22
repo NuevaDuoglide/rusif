@@ -1,0 +1,12 @@
+{
+  "domains": ["example.com", "github.com"],
+  "resolvers": [
+    {"name": "cloudflare", "endpoint": "1.1.1.1:53"},
+    {"name": "google", "endpoint": "8.8.8.8:53"}
+  ],
+  "qtypes": ["A", "AAAA"],
+  "attempts": 3,
+  "timeout_ms": 2000,
+  "concurrency": 2,
+  "transport": "auto"
+}
