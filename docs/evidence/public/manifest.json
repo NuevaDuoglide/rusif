@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "state": "complete",
+  "profile": "public",
+  "network_label": "wifi",
+  "public_dns_opt_in": true,
+  "started_at_utc": "2026-12-22T06:36:38.661456+00:00",
+  "source_head": "c05ca0531020b52b684cf8c0bc31a35fd8e266e1",
+  "binary_sha256": "c63388e0055785ccd689b1c665ad034c3c206ab82790590bab39d029d1a048f9",
+  "rounds": 2,
+  "captures": [
+    {
+      "round": 1,
+      "directory": "round_01",
+      "report_id": "8f34c0ac4528611dc4c9f0569af2bad9"
+    },
+    {
+      "round": 2,
+      "directory": "round_02",
+      "report_id": "7e4654463b55799a16c17c009f718003"
+    }
+  ],
+  "resolvers": [
+    {
+      "name": "cloudflare",
+      "endpoint": "1.1.1.1:53"
+    },
+    {
+      "name": "google",
+      "endpoint": "8.8.8.8:53"
+    }
+  ],
+  "finished_at_utc": "2026-12-22T06:36:41.840460+00:00",
+  "sha256": {
+    "health.json": "0cf4f57cddcd2b8fbdbce02e3b3a0524ffe7270401c073b567ee6a4ca952c7bc",
+    "round_01/config.json": "8fd8e491cdbb3a9e55ed0ac8dd2834b8c5e5836fcb92cefe9622a427480a4519",
+    "round_01/plan.json": "a4f5b3b3fb260ed9d391effe4b0c2126e54d0ca9faecfc479c8d5d1c907e39c5",
+    "round_01/report.json": "eee50bb0944060c664dcc7fb128c6375e662e8e1891816e67d981fa7606ca88f",
+    "round_01/samples.csv": "f75657f18433c22c48ca7315e298fff4c00247d84494afc6bf5fcbf29fddc02b",
+    "round_02/config.json": "5e6428dbfc1efea728c0f2278e74811ee3480204b870fd4d84e3c855b1b1d2db",
+    "round_02/plan.json": "5f7b4b37c5831c1950c9191df572cf0d3a90a656412b2052fa4921b0012bf78b",
+    "round_02/report.json": "62e0c95b33713a2577e9c0ba223b9c737e8ab993013205c74734dac1b3e6e263",
+    "round_02/samples.csv": "96ceb024b94a1261433bdff9d012bdf42dc48815bb7d8802883a4df1a805c7ad",
+    "summary.csv": "5a60ed6ae0e55f15650ad361e2703931cad64de786bf5f8c18ca4305f2c04dd6",
+    "summary.md": "ba592edc7ee1c33749fd62bc9d92dcb12d0b45ec6f736bed77a00f9e796ad68e"
+  }
+}

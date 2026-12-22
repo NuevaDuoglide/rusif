@@ -1,0 +1,14 @@
+{
+  "analytics_version": 1,
+  "csv_enabled": true,
+  "max_csv_bytes": 8388608,
+  "max_report_bytes": 8388608,
+  "measurement_enabled": true,
+  "mode": "local",
+  "name": "Rusif",
+  "overall_budget_ms": 90000,
+  "scan_busy": false,
+  "stage": 5,
+  "status": "ready",
+  "version": "0.1.0"
+}

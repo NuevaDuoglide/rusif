@@ -6,3 +6,6 @@
 .DS_Store
 *.pcap
 *.pcapng
+/.venv/
+__pycache__/
+*.py[cod]

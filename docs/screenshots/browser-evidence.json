@@ -1,0 +1,17 @@
+{
+  "timestamp_utc": "2026-12-22T06:37:52.397348+00:00",
+  "scope": "actual Rust release; loopback-only DNS fixtures",
+  "source_head": "c05ca0531020b52b684cf8c0bc31a35fd8e266e1",
+  "result": "PASS",
+  "viewports_px": [
+    1440,
+    768,
+    390
+  ],
+  "keyboard_plan_and_scan": true,
+  "scan_requests": 2,
+  "timeout_recovery": true,
+  "offline_recovery": true,
+  "report_id": "90b5d0c8a24c1f7dacb5576a37723897",
+  "page_errors": []
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "scope": "actual browser; Rust loopback fixture",
+  "qa_timestamp_utc": "2026-12-22T06:37:52.397348+00:00",
+  "qa_source_head": "c05ca0531020b52b684cf8c0bc31a35fd8e266e1",
+  "report_id": "90b5d0c8a24c1f7dacb5576a37723897",
+  "browser_evidence_sha256": "aad3fc1dd523b6d9f956d38dd4d17790148d345a29ac8bd0bb5499df5b4c71a0",
+  "images": [
+    {
+      "file": "01-configuration.png",
+      "width_px": 1440,
+      "height_px": 1652,
+      "sha256": "e1fa3b47cb2c4cda4b707368f5c4c35a291733ff15211adcccafa513d80e5430",
+      "bytes": 125792
+    },
+    {
+      "file": "02-results-desktop.png",
+      "width_px": 1440,
+      "height_px": 1000,
+      "sha256": "fc1c7627d9ebc94b01778a1c486847319558ad666542d7eb4b206dd275c781e9",
+      "bytes": 70630
+    },
+    {
+      "file": "03-results-mobile.png",
+      "width_px": 390,
+      "height_px": 844,
+      "sha256": "dc83e6e0aeb229f8fa2446190eb7b1acc0c5e15e1d3fce7e1e9b991572bc5418",
+      "bytes": 58829
+    },
+    {
+      "file": "04-timeout.png",
+      "width_px": 1440,
+      "height_px": 2645,
+      "sha256": "fd2969b571f43b86ecf50a9a74ec9deee2bc265b5d0707ac2603aa3f5707e489",
+      "bytes": 257498
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "python": "3.12.3",
+  "playwright": "1.66.1",
+  "qa_profile": "Linux/WSL local, loopback DNS automation",
+  "preparation_head": "1aa2ebd2b03889086800656b39c0125e3ee624a8"
+}

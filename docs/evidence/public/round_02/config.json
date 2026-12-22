@@ -1,0 +1,24 @@
+{
+  "domains": [
+    "example.com",
+    "iana.org"
+  ],
+  "resolvers": [
+    {
+      "name": "google",
+      "endpoint": "8.8.8.8:53"
+    },
+    {
+      "name": "cloudflare",
+      "endpoint": "1.1.1.1:53"
+    }
+  ],
+  "qtypes": [
+    "A",
+    "AAAA"
+  ],
+  "attempts": 3,
+  "timeout_ms": 2000,
+  "concurrency": 2,
+  "transport": "auto"
+}

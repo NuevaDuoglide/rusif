@@ -1,34 +1,89 @@
-# Architecture — Stage 1
+# Architecture
 
-## Runtime
+Rusif v0.1.0 is a local Rust measurement process with an embedded web UI.
+The browser is an HTTP client, not the DNS measurement agent.
 
-- `rusif serve --port 8080` binds to 127.0.0.1, and Ctrl+C requests graceful shutdown.
-- `rusif plan --config examples/scan.json` uses the same validation, without HTTP.
-- HTML, CSS and JavaScript are embedded in the executable with include_str!; no Node.js runtime is needed.
-- Axum routes and validation are separate from the future DNS engine.
+## Runtime data flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser or experiment runner
+    participant A as Axum API
+    participant P as Plan validator
+    participant S as Tokio scheduler
+    participant D as Selected DNS resolvers
+    participant R as Report builder
+    B->>A: POST /api/v1/plans
+    A->>P: Build validated plan
+    P-->>A: Validated plan
+    A-->>B: Dry-run JSON
+    B->>A: POST /api/v1/scans
+    A->>P: Revalidate input
+    A->>S: Acquire single-scan permit
+    loop Bounded logical attempts
+        S->>D: UDP or TCP DNS
+        D-->>S: Reply or transport failure
+    end
+    S->>R: Complete or partial ScanRun
+    R->>A: JSON + CSV, retain atomically
+    A-->>B: Canonical report
+    B->>A: GET ID-specific CSV
+    A-->>B: Retained sample export
+```
+
+- `src/config.rs` normalizes domains, validates literal endpoints and
+  enforces workload limits. CLI and HTTP use the same planner.
+- `src/dns/` handles wire messages using Hickory Proto, transaction and
+  question matching, UDP/TCP framing, and shared fallback deadlines.
+- `src/engine/scheduler.rs` expands a reproducible Cartesian job plan,
+  alternates resolvers, enforces global concurrency and one active query
+  per resolver, and records completed, cancelled and unstarted jobs.
+- `src/engine/metrics.rs` and `consistency.rs` derive initial summaries;
+  `src/report/analytics.rs` adds outcome and query-group analytics.
+- `src/report/json.rs` and `csv.rs` build bounded artifacts from one run.
+- `src/api/` implements Axum routes and in-memory last-report retention.
+- `web/` is embedded in the executable with `include_str!`.
+- `scripts/run_stage9_experiment.py` orchestrates two independent API
+  scans, exports raw results, and reconciles pooled observations.
 
 ## API contract
 
-| Path | Method | Stage 1 behavior |
+| Method | Path | Purpose |
 |---|---|---|
-| / | GET | Local web interface |
-| /assets/app.css | GET | Three-color styles |
-| /assets/app.js | GET | Form and navigation logic |
-| /api/v1/health | GET | Runtime stage and measurement_enabled=false |
-| /api/v1/plans | POST | Parse and validate ScanConfig; returns ScanPlan |
-| /api/v1/scans | POST | 501 measurement_not_available |
-| Anything unknown | — | 404 |
+| GET | `/` | Dashboard |
+| GET | `/assets/app.css` | Styles |
+| GET | `/assets/app.js` | Dashboard logic |
+| GET | `/api/v1/health` | Status, admission and capability metadata |
+| POST | `/api/v1/plans` | Validated dry-run plan, no DNS |
+| POST | `/api/v1/scans` | Execute a bounded scan and retain report |
+| GET | `/api/v1/scans/latest` | Latest retained canonical JSON |
+| GET | `/api/v1/scans/{id}/report.json` | ID-specific JSON attachment |
+| GET | `/api/v1/scans/{id}/samples.csv` | ID-specific sample CSV attachment |
 
-Plan endpoint requires JSON. Invalid field: 400, malformed JSON: 400, absent JSON content type: 415, oversized payload: 413, disallowed Host/Origin: 403. Body limit 16 KiB. A valid plan contains stage=1, dry_run=true, normalized domains, literal resolver endpoints, chosen QTYPEs, numeric limits and planned attempt count. It contains no measurement samples.
+The compatibility envelope retains `stage: 5` and `schema_version: 1`;
+`run.stage` is 4 and `analytics.analytics_version` is 1. These are data
+contract identifiers, not the release version. Health reports the actual
+Cargo package version and `csv_enabled`.
 
-## Boundaries
+Invalid config or malformed JSON returns 400; non-JSON request data 415;
+body over 16 KiB 413; invalid Host/Origin 403; concurrent scans 409;
+missing/evicted reports 404. The encoded JSON and CSV each have an
+independent 8 MiB limit with 507 on overflow. A failed encoding does not
+evict a previous retained report.
 
-Domain validation and all workload limits are enforced in Rust, not only in the frontend. Domain list may have blanks and duplicate names; valid host labels are ASCII and converted to lower-case absolute names. The API accepts literal IPv4 and bracketed IPv6 with explicit ports. Duplicate labels/endpoints and non-unicast targets are rejected. Local private/loopback resolver endpoints are intentional for a local diagnostic utility.
+## Concurrency and lifecycle
 
-Local Host/Origin checks and no permissive CORS are defense in depth; bind remains loopback only. Read user-controlled values as text, not HTML. Do not treat these Stage 1 controls as sufficient for public deployment. Future hosted mode must enforce explicit resolver allowlists, egress policy, rate limits and access controls.
+One admitted scan owns its permit for the entire bounded worker task and
+retention operation. A disconnected HTTP client does not release the
+permit early. The engine retains every planned job, including budget
+cancellation and jobs not started. Results are held in memory until a new
+successful report replaces them or the process exits. Save exports before
+starting another scan; a stale ID returns 404.
 
-## Later integration
+## Local boundaries
 
-The future scheduler consumes ScanPlan and emits DnsSample per started logical job. Stage 2 implements dns/packet.rs. Stage 3 implements udp.rs and tcp.rs. Stage 4 implements scheduler.rs. Stage 5 will replace the scans_disabled handler with bounded execution and report state. Preserve plan validation as a distinct reusable API.
-
-The estimate in the UI is non-authoritative; the server recomputes the validated plan.
+The backend binds to 127.0.0.1. Host and Origin validation, no-store,
+CSP, no sniffing, bounded requests and admission control reduce local
+exposure. Local DNS destination choice is deliberately available. The local
+process can query private endpoints, so exposing it to arbitrary remote
+users requires redesign. See [Security](../SECURITY.md).
