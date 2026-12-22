@@ -23,6 +23,7 @@ pub struct AppState {
 pub(super) struct StoredReport {
     pub id: String,
     pub body: Bytes,
+    pub csv: Bytes,
 }
 
 impl Default for AppState {

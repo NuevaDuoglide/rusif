@@ -62,8 +62,14 @@ function report(partial = false) {
     status:partial&&n===2?"budget_cancelled":"completed",
     attempt:partial&&n===2?null:{outcome:"response",initial_transport:"udp",final_transport:"udp",tcp_fallback:false,elapsed_ms:2,response:{rcode_name:"NOERROR",observed_addresses:["192.0.2.10"]}}
   });
+  const outcomes={noerror_address:completed,noerror_empty:0,nonzero_rcode:0,timeout:0,network_error:0,invalid_response:0,truncated:0,tcp_fallback_failed:0,budget_cancelled:partial?1:0,not_started:0,engine_error:0,missing_evidence:0};
+  const breakdown={planned,completed,valid_replies:completed,address_replies:completed,reply_rate_pct:100,address_yield_pct:100,timeout_rate_pct:0,
+    outcomes,rcodes:{NOERROR:completed},tcp_fallbacks:0,fallback_timeouts:0,
+    latency:{sample_size:completed,min_ms:2,mean_ms:2,p50_ms:2,p95_ms:2,max_ms:2,population_stddev_ms:0,range_ms:0}};
   return {
-    stage:5,schema_version:1,report_id:"0".repeat(32),
+    stage:5,schema_version:1,report_id:"0".repeat(32),csv_url:"/api/v1/scans/"+"0".repeat(32)+"/samples.csv",
+    analytics:{analytics_version:1,overall:breakdown,per_resolver:[{resolver,breakdown}],per_query:[{domain:"example.com.",qtype:"A",breakdown}],
+      comparison_overview:{groups:1,consistent:0,different:0,insufficient_data:1,full_coverage_groups:1,variable_resolver_groups:0}},
     run:{stage:4,status:partial?"partial":"complete",elapsed_ms:10,started_at_unix_ms:0,measurement_vantage_point:"browser_mock_fixture",
       counts:{planned,started:2,completed,budget_cancelled:partial?1:0,not_started:0,engine_errors:0}, samples:[sample(1),sample(2)]},
     resolver_summaries:[{resolver,planned,completed,valid_replies:completed,address_replies:completed,timeouts:0,fallback_timeouts:0,tcp_fallbacks:0,reply_rate_pct:100,latency:{p50_ms:2,p95_ms:2,sample_size:completed}}],
@@ -80,6 +86,7 @@ const context = vm.createContext({
       return response(200,{stage:5,measurement_enabled:true,status:"ready",scan_busy:false,version:"0.1.0",overall_budget_ms:90000});
     }
     if(url==="/api/v1/scans/latest") return lastReport?response(200,lastReport):response(404,{error:{message:"Not found"}});
+    if(url.endsWith("/samples.csv")) return {ok:true,status:200,headers:{get:()=>"text/csv; charset=utf-8"},blob:async()=>new Blob(["report_id,sequence\r\nfixture,1\r\n"],{type:"text/csv"})};
     captured = JSON.parse(opts.body);
     if(url==="/api/v1/plans"){
       if(forceError) return response(400,{error:{field:"domains",message:"Invalid DNS hostname"}});
@@ -124,7 +131,13 @@ const validate=()=>elements["validate-button"].click();
   assert.equal(elements["report-panel"].hidden,false);assert.equal(elements["metric-planned"].textContent,"2");
   assert.equal(elements["download-report"].disabled,false);assert.equal(location.hash,"#results");
   assert.equal(elements["sample-rows"].children.length,2);
-  console.log("PASS: one explicit scan, disabled controls, complete report and sample rendering");
+  assert.equal(elements["analytics-panel"].hidden,false);
+  assert.equal(elements["analytic-address-yield"].textContent,"100.0%");
+  assert.equal(elements["analytic-dispersion"].textContent,"0.00 ms");
+  assert.equal(elements["download-csv"].disabled,false);
+  await elements["download-csv"].click();
+  assert.match(elements["results-message"].textContent,/CSV downloaded/);
+  console.log("PASS: one explicit scan, disabled controls, complete report, analytics, sample rendering and CSV request");
 
   scanMode="partial";await submit();
   assert.match(elements["report-status"].textContent,/Partial/);assert.equal(elements["metric-incomplete"].textContent,"1");

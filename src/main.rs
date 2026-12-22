@@ -22,9 +22,9 @@ async fn run() -> Result<()> {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
                 .await
                 .with_context(|| format!("cannot bind local port {port}"))?;
-            println!("Rusif {} | Stage 6", env!("CARGO_PKG_VERSION"));
+            println!("Rusif {} | Stage 7", env!("CARGO_PKG_VERSION"));
             println!("Open http://127.0.0.1:{port}");
-            println!("Local scan API enabled. Interactive DNS dashboard ready. Ctrl+C to stop.");
+            println!("Local scan API enabled. Dashboard, analytics and CSV ready. Ctrl+C to stop.");
             axum::serve(listener, router(port))
                 .with_graceful_shutdown(shutdown_signal())
                 .await?;

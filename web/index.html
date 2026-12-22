@@ -172,6 +172,7 @@ icann.org</textarea>
         </div>
         <div class="button-row">
           <button class="secondary-button" id="load-latest" type="button">Load latest</button>
+          <button class="secondary-button" id="download-csv" type="button" disabled>Download CSV</button>
           <button class="primary-button" id="download-report" type="button" disabled>Download JSON</button>
         </div>
       </div>
@@ -210,8 +211,41 @@ icann.org</textarea>
           </div>
         </section>
 
+        <div id="analytics-panel" hidden>
+          <section class="result-section" aria-labelledby="analytics-heading">
+            <div class="section-heading"><div><h2 id="analytics-heading">Advanced analytics</h2><p class="field-note">Based on the retained scan; pooled values combine selected domains and resolvers.</p></div></div>
+            <div class="analytics-metrics">
+              <div class="analytics-metric"><span>Address yield</span><strong id="analytic-address-yield" class="mono">N/A</strong><small>Address replies / completed attempts</small></div>
+              <div class="analytics-metric"><span>Timeout rate</span><strong id="analytic-timeout-rate" class="mono">N/A</strong><small>Direct and fallback timeouts / completed</small></div>
+              <div class="analytics-metric"><span>Latency dispersion</span><strong id="analytic-dispersion" class="mono">N/A</strong><small>Population std. deviation, valid replies</small></div>
+            </div>
+            <div class="table-scroll" tabindex="0" aria-label="Extended latency table">
+              <table><thead><tr><th scope="col">Resolver</th><th scope="col">Latency n</th><th scope="col">Min</th><th scope="col">Mean</th><th scope="col">Max</th><th scope="col">Range</th><th scope="col">Std. deviation</th><th scope="col">Address yield</th><th scope="col">Timeout rate</th></tr></thead><tbody id="advanced-resolver-rows"></tbody></table>
+            </div>
+          </section>
+          <section class="result-section" aria-labelledby="rcode-heading">
+            <div class="section-heading"><div><h2 id="rcode-heading">DNS response codes</h2><p class="field-note">Counts from complete valid DNS replies; NOERROR does not always include addresses.</p></div></div>
+            <div class="table-scroll" tabindex="0" aria-label="RCODE distribution table">
+              <table><thead id="rcode-columns"></thead><tbody id="rcode-rows"></tbody></table>
+            </div>
+          </section>
+          <section class="result-section" aria-labelledby="outcomes-heading">
+            <div class="section-heading"><div><h2 id="outcomes-heading">Outcome breakdown</h2><p class="field-note">Each planned job belongs to one category. Fallback timeouts are a subset of failed fallback.</p></div></div>
+            <div class="table-scroll" tabindex="0" aria-label="Outcome breakdown table">
+              <table><thead id="outcome-columns"></thead><tbody id="outcome-rows"></tbody></table>
+            </div>
+          </section>
+          <section class="result-section" aria-labelledby="query-heading">
+            <div class="section-heading"><div><h2 id="query-heading">Per-domain and query-type summary</h2><p class="field-note">Pooled across resolvers; use the resolver comparison for individual results.</p></div></div>
+            <div class="table-scroll" tabindex="0" aria-label="Per-domain query analytics table">
+              <table><thead><tr><th scope="col">Domain</th><th scope="col">Type</th><th scope="col">Completed</th><th scope="col">Replies</th><th scope="col">Address replies</th><th scope="col">Reply rate</th><th scope="col">P50</th><th scope="col">P95</th></tr></thead><tbody id="query-analytics-rows"></tbody></table>
+            </div>
+          </section>
+        </div>
+
         <section class="result-section" aria-labelledby="comparison-heading">
           <div class="section-heading"><div><h2 id="comparison-heading">Response consistency</h2><p class="field-note">Comparison of observed RCODE and address sets, not a verdict on interference or resolver quality.</p></div></div>
+          <p id="comparison-overview" class="field-note analytics-note" hidden></p>
           <div class="table-scroll" tabindex="0" aria-label="Response consistency table">
             <table><thead><tr><th scope="col">Domain</th><th scope="col">Type</th><th scope="col">Observation</th><th scope="col">Coverage</th><th scope="col">Evidence</th></tr></thead><tbody id="comparison-rows"></tbody></table>
           </div>
@@ -228,7 +262,7 @@ icann.org</textarea>
           <div class="table-scroll" tabindex="0" aria-label="Raw DNS sample table">
             <table><thead><tr><th scope="col">#</th><th scope="col">Domain / type</th><th scope="col">Resolver</th><th scope="col">Attempt</th><th scope="col">Outcome</th><th scope="col">Transport</th><th scope="col">Duration</th><th scope="col">RCODE / evidence</th></tr></thead><tbody id="sample-rows"></tbody></table>
           </div>
-          <p class="field-note table-note">Raw durations include transport failures; they are not all latency samples. Download JSON for the full evidence.</p>
+          <p class="field-note table-note">Raw durations include transport failures; they are not all latency samples. Download CSV for all planned jobs or JSON for full packet evidence.</p>
         </section>
       </div>
     </section>
@@ -241,7 +275,7 @@ icann.org</textarea>
         <h2>Methodology</h2>
         <p>Valid negative DNS replies count as replies but not as returned addresses. Latency statistics use only complete replies. Different response sets can be legitimate and do not alone establish interference.</p>
         <h2>Local mode</h2>
-        <p>The Rust backend listens on loopback. A scan sends DNS queries only to the selected endpoints. Reports are retained in memory until replaced or the server stops. Download JSON to preserve an experiment.</p>
+        <p>The Rust backend listens on loopback. A scan sends DNS queries only to the selected endpoints. Reports are retained in memory until replaced or the server stops. Download JSON for full evidence or CSV for sample analysis.</p>
         <h2>Version</h2>
         <p class="mono" id="about-version">0.1.0</p>
       </div>

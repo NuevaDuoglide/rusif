@@ -222,3 +222,20 @@ td details p { margin-top: 7px; font-size: 12px; overflow-wrap: anywhere; }
   .filter-row > div { min-width: 0; flex: 1; }
   .filter-row select { width: 100%; min-width: 0; }
 }
+
+/* Stage 7: analytical summaries, same three authored colors. */
+.analytics-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--ink); border-bottom: 0; }
+.analytics-metric { padding: 16px; border-right: 1px solid var(--ink); min-width: 0; }
+.analytics-metric:last-child { border: 0; }
+.analytics-metric span { display: block; font: 700 10px ui-monospace, Consolas, monospace; color: var(--blue); text-transform: uppercase; margin-bottom: 8px; }
+.analytics-metric strong { display: block; font-size: 24px; line-height: 1.2; margin-bottom: 6px; overflow-wrap: anywhere; }
+.analytics-metric small { display: block; }
+.analytics-note { padding: 8px 0 10px; }
+@media (max-width: 700px) {
+  .analytics-metrics { grid-template-columns: 1fr; }
+  .analytics-metric { border-right: 0; border-bottom: 1px solid var(--ink); padding: 12px; }
+  .analytics-metric:last-child { border-bottom: 0; }
+  .analytics-metric strong { font-size: 22px; }
+  .results-heading .button-row { align-items: stretch; }
+  .results-heading .button-row > button { flex: 1 1 125px; }
+}

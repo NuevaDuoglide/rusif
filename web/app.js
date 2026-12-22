@@ -25,6 +25,7 @@ let apiBudgetMs = 90000;
 let operation = null;
 let validatedPlan = null;
 let currentReport = null;
+let downloadingCsv = false;
 let activityTimer = null;
 let revision = 0;
 
@@ -93,6 +94,8 @@ function syncControls() {
   byId("refresh-health").disabled = checkingHealth || operation !== null || loadingLatest;
   byId("load-latest").disabled = !healthReady || loadingLatest || operation !== null;
   byId("download-report").disabled = currentReport === null;
+  byId("download-csv").disabled = downloadingCsv || !csvPath(currentReport);
+  byId("download-csv").textContent = downloadingCsv ? "Downloading…" : "Download CSV";
   byId("download-plan").disabled = validatedPlan === null || operation !== null;
   byId("runtime-status").textContent = !healthReady
     ? (checkingHealth ? "CONNECTING" : "BACKEND OFFLINE")
@@ -361,6 +364,141 @@ function renderSamples() {
     rows.append(tr);
   }
 }
+function csvPath(report) {
+  if (!report || !/^[a-f0-9]{32}$/.test(report.report_id)) return null;
+  const expected = "/api/v1/scans/" + report.report_id + "/samples.csv";
+  return report.csv_url === expected ? expected : null;
+}
+const outcomeLabels = [
+  ["noerror_address", "NOERROR · address"],
+  ["noerror_empty", "NOERROR · no address"],
+  ["nonzero_rcode", "Nonzero RCODE"],
+  ["timeout", "Direct timeout"],
+  ["network_error", "Network error"],
+  ["invalid_response", "Invalid response"],
+  ["truncated", "Truncated"],
+  ["tcp_fallback_failed", "TCP fallback failed"],
+  ["budget_cancelled", "Budget cancelled"],
+  ["not_started", "Not started"],
+  ["engine_error", "Engine error"],
+  ["missing_evidence", "Missing evidence"]
+];
+function validBreakdown(b) {
+  return b && isCount(b.planned) && isCount(b.completed) && isCount(b.valid_replies)
+    && isCount(b.address_replies) && b.outcomes && outcomeLabels.every(([key]) => isCount(b.outcomes[key]))
+    && outcomeLabels.reduce((total,[key])=>total+b.outcomes[key],0)===b.planned
+    && b.rcodes && typeof b.rcodes==="object"
+    && Object.values(b.rcodes).every(isCount)
+    && (b.latency === null || (isCount(b.latency?.sample_size) && finiteNonnegative(b.latency?.population_stddev_ms)));
+}
+function checkAnalytics(analytics) {
+  return analytics?.analytics_version===1 && validBreakdown(analytics.overall)
+    && Array.isArray(analytics.per_resolver)
+    && analytics.per_resolver.every(r=>typeof r?.resolver?.name==="string" && validBreakdown(r.breakdown))
+    && Array.isArray(analytics.per_query)
+    && analytics.per_query.every(q=>typeof q?.domain==="string" && validBreakdown(q.breakdown))
+    && analytics.comparison_overview;
+}
+function headers(container, labels) {
+  const target = byId(container);
+  const tr = document.createElement("tr");
+  for (const label of labels) {
+    const th = textNode("th",label);
+    th.setAttribute("scope","col");
+    tr.append(th);
+  }
+  target.replaceChildren(tr);
+}
+function renderAnalytics(analytics) {
+  const panel=byId("analytics-panel");
+  const overview=byId("comparison-overview");
+  if (!checkAnalytics(analytics)) {
+    panel.hidden=true;
+    overview.hidden=true;
+    return;
+  }
+  const a=analytics.overall;
+  byId("analytic-address-yield").textContent=pct(a.address_yield_pct);
+  byId("analytic-timeout-rate").textContent=pct(a.timeout_rate_pct);
+  byId("analytic-dispersion").textContent=ms(a.latency?.population_stddev_ms);
+  const resolverRows=byId("advanced-resolver-rows");
+  resolverRows.replaceChildren();
+  for (const r of analytics.per_resolver) {
+    const b=r.breakdown,l=b.latency;
+    const tr=document.createElement("tr");
+    cell(tr,r.resolver.name,"cell-strong");
+    cell(tr,l?.sample_size ?? 0,"mono");
+    for (const value of [l?.min_ms,l?.mean_ms,l?.max_ms,l?.range_ms,l?.population_stddev_ms]) cell(tr,ms(value),"mono");
+    cell(tr,pct(b.address_yield_pct),"mono");
+    cell(tr,pct(b.timeout_rate_pct),"mono");
+    resolverRows.append(tr);
+  }
+  const groups=[{name:"Overall",b:a},...analytics.per_resolver.map(r=>({name:r.resolver.name,b:r.breakdown}))];
+  const codes=[...new Set(groups.flatMap(r=>Object.keys(r.b.rcodes)))].sort();
+  headers("rcode-columns",["Resolver","Valid replies",...codes]);
+  const rc=byId("rcode-rows");
+  rc.replaceChildren();
+  for (const r of groups) {
+    const tr=document.createElement("tr");
+    cell(tr,r.name,"cell-strong");
+    cell(tr,r.b.valid_replies,"mono");
+    for (const code of codes) cell(tr,r.b.rcodes[code] ?? 0,"mono");
+    rc.append(tr);
+  }
+  headers("outcome-columns",["Outcome",...groups.map(r=>r.name)]);
+  const oc=byId("outcome-rows");
+  oc.replaceChildren();
+  for (const [key,label] of outcomeLabels) {
+    const tr=document.createElement("tr");
+    cell(tr,label,"cell-strong");
+    for (const r of groups) cell(tr,r.b.outcomes[key],"mono");
+    oc.append(tr);
+  }
+  const total=document.createElement("tr");
+  cell(total,"Total planned","cell-strong");
+  for (const r of groups) cell(total,r.b.planned,"mono");
+  oc.append(total);
+  const fallback=document.createElement("tr");
+  cell(fallback,"Of failed fallbacks: timeouts","cell-strong");
+  for (const r of groups) cell(fallback,r.b.fallback_timeouts,"mono");
+  oc.append(fallback);
+  const qr=byId("query-analytics-rows");
+  qr.replaceChildren();
+  for (const q of analytics.per_query) {
+    const b=q.breakdown,tr=document.createElement("tr");
+    cell(tr,q.domain,"mono"); cell(tr,q.qtype,"mono");
+    cell(tr,b.completed+"/"+b.planned,"mono"); cell(tr,b.valid_replies,"mono");
+    cell(tr,b.address_replies,"mono"); cell(tr,pct(b.reply_rate_pct),"mono");
+    cell(tr,ms(b.latency?.p50_ms),"mono"); cell(tr,ms(b.latency?.p95_ms),"mono");
+    qr.append(tr);
+  }
+  const c=analytics.comparison_overview;
+  overview.textContent=c.consistent+" consistent · "+c.different+" different · "+c.insufficient_data+" insufficient data · "+c.full_coverage_groups+"/"+c.groups+" with all resolvers · "+c.variable_resolver_groups+" variable resolver/group pairs";
+  overview.hidden=false;
+  panel.hidden=false;
+}
+async function downloadCsv() {
+  const path=csvPath(currentReport);
+  if (!path || downloadingCsv) return;
+  const id=currentReport.report_id;
+  downloadingCsv=true; syncControls();
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try {
+    const res=await fetch(path,{cache:"no-store",signal:controller.signal});
+    if (res.status===404) throw new Error("Report no longer retained. Load latest or run a new scan.");
+    if (!res.ok) throw new Error("CSV download failed (HTTP "+res.status+").");
+    if (!res.headers.get("Content-Type")?.startsWith("text/csv")) throw new Error("Unexpected CSV response.");
+    downloadBlob(await res.blob(),"rusif-samples-"+id+".csv");
+    message("results-message","CSV downloaded from the retained Rust report.");
+  } catch (err) {
+    message("results-message","ERROR · "+err.message);
+  } finally {
+    clearTimeout(timer);
+    downloadingCsv=false; syncControls();
+  }
+}
+
 function renderReport(data) {
   const report = validateReport(data);
   const run = report.run;
@@ -384,6 +522,7 @@ function renderReport(data) {
   message("report-notice", notice);
   renderResolvers(report.resolver_summaries);
   renderComparisons(report.comparisons);
+  renderAnalytics(report.analytics);
   const resolverFilter = byId("resolver-filter");
   resolverFilter.replaceChildren(textNode("option", "All resolvers"));
   resolverFilter.firstChild.value = "";
@@ -451,7 +590,9 @@ async function runScan(event) {
 }
 function downloadJson(data, name) {
   if (!data) return;
-  const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
+  downloadBlob(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }), name);
+}
+function downloadBlob(blob,name) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -521,6 +662,7 @@ byId("download-plan").addEventListener("click", () => downloadJson(validatedPlan
 byId("download-report").addEventListener("click", () => {
   if (currentReport) downloadJson(currentReport, "rusif-report-" + currentReport.report_id + ".json");
 });
+byId("download-csv").addEventListener("click", downloadCsv);
 byId("load-latest").addEventListener("click", () => loadLatest());
 byId("refresh-health").addEventListener("click", async () => {
   await refreshHealth();

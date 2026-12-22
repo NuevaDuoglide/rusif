@@ -6,19 +6,18 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::{
     api::state::{encode_report, AppState, ReportError, StoredReport, MAX_REPORT_BYTES},
     config::build_plan,
-    engine::{
-        consistency::{compare, Comparison},
-        metrics::{summarize, ResolverSummary},
-        scheduler::{run_scan_with_budget, ScanError, ScanRun},
-    },
+    engine::scheduler::{run_scan_with_budget, ScanError},
     error::ValidationError,
     models::ScanConfig,
+    report::{
+        csv::{encode_samples, CsvExportError, MAX_CSV_BYTES},
+        json::build_report,
+    },
 };
 
 const INDEX: &str = include_str!("../../web/index.html");
@@ -145,7 +144,10 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
         "measurement_enabled": true,
         "scan_busy": state.busy(),
         "overall_budget_ms": state.budget_ms,
-        "max_report_bytes": MAX_REPORT_BYTES
+        "max_report_bytes": MAX_REPORT_BYTES,
+        "max_csv_bytes": MAX_CSV_BYTES,
+        "analytics_version": 1,
+        "csv_enabled": true
     }))
 }
 
@@ -172,18 +174,6 @@ async fn validate_plan(
     Ok(Json(plan))
 }
 
-/// Stage 5 envelope; the nested run and sample evidence remain Stage 4 data.
-#[derive(Serialize)]
-struct ScanReport {
-    stage: u8,
-    schema_version: u8,
-    report_id: String,
-    report_url: String,
-    run: ScanRun,
-    resolver_summaries: Vec<ResolverSummary>,
-    comparisons: Vec<Comparison>,
-}
-
 async fn execute_scan(state: &AppState, config: &ScanConfig) -> Result<StoredReport, ApiError> {
     let run = run_scan_with_budget(config, state.budget_ms)
         .await
@@ -191,18 +181,8 @@ async fn execute_scan(state: &AppState, config: &ScanConfig) -> Result<StoredRep
             ScanError::InvalidConfig(err) => ApiError::invalid_config(err),
             ScanError::InvalidBudget => ApiError::internal(),
         })?;
-    let resolver_summaries = summarize(&run);
-    let comparisons = compare(&run);
     let report_id = format!("{:032x}", rand::random::<u128>());
-    let report = ScanReport {
-        stage: 5,
-        schema_version: 1,
-        report_url: format!("/api/v1/scans/{report_id}/report.json"),
-        report_id: report_id.clone(),
-        run,
-        resolver_summaries,
-        comparisons,
-    };
+    let report = build_report(run, report_id.clone());
     let body = encode_report(&report, MAX_REPORT_BYTES).map_err(|err| match err {
         ReportError::TooLarge => ApiError::new(
             StatusCode::INSUFFICIENT_STORAGE,
@@ -211,9 +191,20 @@ async fn execute_scan(state: &AppState, config: &ScanConfig) -> Result<StoredRep
         ),
         ReportError::Serialization => ApiError::internal(),
     })?;
+    let csv = encode_samples(&report, MAX_CSV_BYTES)
+        .map_err(|err| match err {
+            CsvExportError::TooLarge => ApiError::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "csv_too_large",
+                "CSV exceeds the local 8 MiB retention limit; use a smaller scan.",
+            ),
+            CsvExportError::Encoding => ApiError::internal(),
+        })?
+        .into();
     let retained = StoredReport {
         id: report_id,
         body,
+        csv,
     };
     state.retain(retained.clone()).await;
     Ok(retained)
@@ -276,6 +267,27 @@ async fn download_report(
     Ok(report_response(report, true))
 }
 
+async fn download_csv(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let report = state
+        .latest()
+        .await
+        .filter(|report| report.id == id)
+        .ok_or_else(missing_report)?;
+    let mut response = (
+        [(header::CONTENT_TYPE, "text/csv; charset=utf-8")],
+        report.csv,
+    )
+        .into_response();
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"rusif-samples.csv\""),
+    );
+    Ok(response)
+}
+
 async fn not_found() -> Response {
     error_response(StatusCode::NOT_FOUND, "not_found", "Route not found.", None)
 }
@@ -296,6 +308,7 @@ pub fn router_with_state(port: u16, state: AppState) -> Router {
         .route("/api/v1/scans", post(start_scan))
         .route("/api/v1/scans/latest", get(latest_report))
         .route("/api/v1/scans/{id}/report.json", get(download_report))
+        .route("/api/v1/scans/{id}/samples.csv", get(download_csv))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(middleware::from_fn_with_state(port, local_guard))
