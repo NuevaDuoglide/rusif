@@ -44,7 +44,7 @@ def main():
         else:
             raise RuntimeError("health endpoint not ready")
         health = json.loads(body)
-        assert health["stage"] == 1 and health["measurement_enabled"] is False
+        assert health["stage"] == 5 and health["measurement_enabled"] is True and health["scan_busy"] is False
         print("PASS: live Rust health endpoint")
 
         for path, expected in [("/", "text/html"), ("/assets/app.css", "text/css"), ("/assets/app.js", "text/javascript")]:
@@ -69,8 +69,8 @@ def main():
         status, _, body = fetch("/api/v1/plans", "POST", config, {"Content-Type": "application/json", "Origin": "https://invalid.example"})
         assert status == 403 and json.loads(body)["error"]["code"] == "forbidden_origin"
         status, _, body = fetch("/api/v1/scans", "POST", b"{}", headers)
-        assert status == 501 and json.loads(body)["error"]["code"] == "measurement_not_available"
-        print("PASS: cross-origin rejection and live scan disabled")
+        assert status == 400 and json.loads(body)["error"]["code"] == "invalid_json"
+        print("PASS: cross-origin rejection and malformed scan request rejected without DNS")
     finally:
         if proc.poll() is None:
             proc.terminate()

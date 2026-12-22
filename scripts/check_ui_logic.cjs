@@ -65,7 +65,7 @@ const context = vm.createContext({
   window: {addEventListener: (key, handler)=>{windowListeners[key]=handler;}},
   location, console, Blob, URL, setTimeout,
   fetch: async (url, options) => {
-    if (url === "/api/v1/health") return {ok:true,json:async()=>({stage:1, measurement_enabled:false,status:"ready",version:"0.1.0"})};
+    if (url === "/api/v1/health") return {ok:true,json:async()=>({stage:5, measurement_enabled:true,status:"ready",version:"0.1.0"})};
     assert.equal(url, "/api/v1/plans");
     captured = JSON.parse(options.body);
     if (forceError) return {ok:false,status:400,json:async()=>({error:{field:"domains",message:"Invalid DNS hostname"}})};

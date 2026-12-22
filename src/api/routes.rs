@@ -1,14 +1,25 @@
 use axum::{
-    extract::{rejection::JsonRejection, DefaultBodyLimit, Request, State},
+    extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
     http::{header, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
+use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::{config::build_plan, models::ScanConfig};
+use crate::{
+    api::state::{encode_report, AppState, ReportError, StoredReport, MAX_REPORT_BYTES},
+    config::build_plan,
+    engine::{
+        consistency::{compare, Comparison},
+        metrics::{summarize, ResolverSummary},
+        scheduler::{run_scan_with_budget, ScanError, ScanRun},
+    },
+    error::ValidationError,
+    models::ScanConfig,
+};
 
 const INDEX: &str = include_str!("../../web/index.html");
 const CSS: &str = include_str!("../../web/app.css");
@@ -17,15 +28,50 @@ const JS: &str = include_str!("../../web/app.js");
 fn error_response(status: StatusCode, code: &str, message: &str, field: Option<&str>) -> Response {
     (
         status,
-        Json(json!({
-            "error": {
-                "code": code,
-                "message": message,
-                "field": field
-            }
-        })),
+        Json(json!({ "error": { "code": code, "message": message, "field": field } })),
     )
         .into_response()
+}
+
+struct ApiError {
+    status: StatusCode,
+    code: &'static str,
+    message: String,
+    field: Option<&'static str>,
+}
+
+impl ApiError {
+    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            field: None,
+        }
+    }
+
+    fn invalid_config(err: ValidationError) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "invalid_config",
+            message: err.message,
+            field: Some(err.field),
+        }
+    }
+
+    fn internal() -> Self {
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "engine_error",
+            "Scan engine could not produce a report.",
+        )
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        error_response(self.status, self.code, &self.message, self.field)
+    }
 }
 
 async fn local_guard(State(port): State<u16>, request: Request, next: Next) -> Response {
@@ -57,7 +103,6 @@ async fn local_guard(State(port): State<u16>, request: Request, next: Next) -> R
             );
         }
     }
-
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(
@@ -90,56 +135,145 @@ async fn js() -> impl IntoResponse {
     )
 }
 
-async fn health() -> Json<Value> {
+async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "name": "Rusif",
         "version": env!("CARGO_PKG_VERSION"),
-        "stage": 1,
+        "stage": 5,
         "mode": "local",
         "status": "ready",
-        "measurement_enabled": false
+        "measurement_enabled": true,
+        "scan_busy": state.busy(),
+        "overall_budget_ms": state.budget_ms,
+        "max_report_bytes": MAX_REPORT_BYTES
     }))
 }
 
-async fn validate_plan(payload: Result<Json<ScanConfig>, JsonRejection>) -> Response {
-    let Json(config) = match payload {
-        Ok(config) => config,
-        Err(err) => {
-            // Preserve oversized payload status; otherwise give the UI a stable error.
-            let status = if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-                StatusCode::PAYLOAD_TOO_LARGE
-            } else if err.status() == StatusCode::UNSUPPORTED_MEDIA_TYPE {
-                StatusCode::UNSUPPORTED_MEDIA_TYPE
-            } else {
-                StatusCode::BAD_REQUEST
-            };
-            return error_response(
-                status,
-                "invalid_json",
-                "Provide a valid JSON scan configuration.",
-                None,
-            );
-        }
-    };
-
-    match build_plan(&config) {
-        Ok(plan) => Json(plan).into_response(),
-        Err(err) => error_response(
-            StatusCode::BAD_REQUEST,
-            "invalid_config",
-            &err.message,
-            Some(err.field),
-        ),
-    }
+fn parse_config(payload: Result<Json<ScanConfig>, JsonRejection>) -> Result<ScanConfig, ApiError> {
+    payload.map(|Json(config)| config).map_err(|err| {
+        let status = match err.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            _ => StatusCode::BAD_REQUEST,
+        };
+        ApiError::new(
+            status,
+            "invalid_json",
+            "Provide a valid JSON scan configuration.",
+        )
+    })
 }
 
-async fn scans_disabled() -> Response {
-    error_response(
-        StatusCode::NOT_IMPLEMENTED,
-        "measurement_not_available",
-        "Live DNS scanning begins after Stage 1. Use /api/v1/plans for validation.",
-        None,
-    )
+async fn validate_plan(
+    payload: Result<Json<ScanConfig>, JsonRejection>,
+) -> Result<impl IntoResponse, ApiError> {
+    let config = parse_config(payload)?;
+    let plan = build_plan(&config).map_err(ApiError::invalid_config)?;
+    Ok(Json(plan))
+}
+
+/// Stage 5 envelope; the nested run and sample evidence remain Stage 4 data.
+#[derive(Serialize)]
+struct ScanReport {
+    stage: u8,
+    schema_version: u8,
+    report_id: String,
+    report_url: String,
+    run: ScanRun,
+    resolver_summaries: Vec<ResolverSummary>,
+    comparisons: Vec<Comparison>,
+}
+
+async fn execute_scan(state: &AppState, config: &ScanConfig) -> Result<StoredReport, ApiError> {
+    let run = run_scan_with_budget(config, state.budget_ms)
+        .await
+        .map_err(|err| match err {
+            ScanError::InvalidConfig(err) => ApiError::invalid_config(err),
+            ScanError::InvalidBudget => ApiError::internal(),
+        })?;
+    let resolver_summaries = summarize(&run);
+    let comparisons = compare(&run);
+    let report_id = format!("{:032x}", rand::random::<u128>());
+    let report = ScanReport {
+        stage: 5,
+        schema_version: 1,
+        report_url: format!("/api/v1/scans/{report_id}/report.json"),
+        report_id: report_id.clone(),
+        run,
+        resolver_summaries,
+        comparisons,
+    };
+    let body = encode_report(&report, MAX_REPORT_BYTES).map_err(|err| match err {
+        ReportError::TooLarge => ApiError::new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "report_too_large",
+            "Report exceeds the local 8 MiB retention limit; use a smaller scan.",
+        ),
+        ReportError::Serialization => ApiError::internal(),
+    })?;
+    let retained = StoredReport {
+        id: report_id,
+        body,
+    };
+    state.retain(retained.clone()).await;
+    Ok(retained)
+}
+
+fn report_response(report: StoredReport, download: bool) -> Response {
+    let mut response = ([(header::CONTENT_TYPE, "application/json")], report.body).into_response();
+    if download {
+        response.headers_mut().insert(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("attachment; filename=\"rusif-report.json\""),
+        );
+    }
+    response
+}
+
+async fn start_scan(
+    State(state): State<AppState>,
+    payload: Result<Json<ScanConfig>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let config = parse_config(payload)?;
+    build_plan(&config).map_err(ApiError::invalid_config)?;
+    let permit = state.try_begin().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "scan_busy",
+            "Another scan is running. Wait until it finishes.",
+        )
+    })?;
+    // The single bounded task owns its permit through the full execution and
+    // report retention. If the client disconnects, it finishes within the
+    // engine budget instead of releasing admission while sockets still run.
+    let worker = tokio::spawn(async move {
+        let result = execute_scan(&state, &config).await;
+        drop(permit);
+        result
+    });
+    let report = worker.await.map_err(|_| ApiError::internal())??;
+    Ok(report_response(report, false))
+}
+
+fn missing_report() -> ApiError {
+    ApiError::new(StatusCode::NOT_FOUND, "report_not_found", "No matching retained report. Reports are replaced by the next successful scan or lost on restart.")
+}
+
+async fn latest_report(State(state): State<AppState>) -> Result<Response, ApiError> {
+    let report = state.latest().await.ok_or_else(missing_report)?;
+    Ok(report_response(report, false))
+}
+
+async fn download_report(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let report = state
+        .latest()
+        .await
+        .filter(|report| report.id == id)
+        .ok_or_else(missing_report)?;
+    Ok(report_response(report, true))
 }
 
 async fn not_found() -> Response {
@@ -147,14 +281,23 @@ async fn not_found() -> Response {
 }
 
 pub fn router(port: u16) -> Router {
+    router_with_state(port, AppState::default())
+}
+
+/// Keep the same production router in integration tests with an injected
+/// shortened budget. State is shared by every clone of the returned router.
+pub fn router_with_state(port: u16, state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/assets/app.css", get(css))
         .route("/assets/app.js", get(js))
         .route("/api/v1/health", get(health))
         .route("/api/v1/plans", post(validate_plan))
-        .route("/api/v1/scans", post(scans_disabled))
+        .route("/api/v1/scans", post(start_scan))
+        .route("/api/v1/scans/latest", get(latest_report))
+        .route("/api/v1/scans/{id}/report.json", get(download_report))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(middleware::from_fn_with_state(port, local_guard))
+        .with_state(state)
 }

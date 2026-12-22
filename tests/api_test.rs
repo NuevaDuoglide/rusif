@@ -37,7 +37,7 @@ async fn post_plan(body: Value) -> Response {
 }
 
 #[tokio::test]
-async fn health_is_explicitly_stage_one() {
+async fn health_reports_stage_five() {
     let response = call(
         request("GET", "/api/v1/health")
             .body(Body::empty())
@@ -46,8 +46,9 @@ async fn health_is_explicitly_stage_one() {
     .await;
     assert_eq!(response.status(), StatusCode::OK);
     let body = json_body(response).await;
-    assert_eq!(body["stage"], json!(1));
-    assert_eq!(body["measurement_enabled"], json!(false));
+    assert_eq!(body["stage"], json!(5));
+    assert_eq!(body["measurement_enabled"], json!(true));
+    assert_eq!(body["scan_busy"], json!(false));
     assert_eq!(body["mode"], json!("local"));
 }
 
@@ -174,17 +175,17 @@ async fn accepts_same_origin() {
 }
 
 #[tokio::test]
-async fn live_scan_is_disabled() {
+async fn live_scan_rejects_missing_json() {
     let response = call(
         request("POST", "/api/v1/scans")
             .body(Body::empty())
             .unwrap(),
     )
     .await;
-    assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert_eq!(
         json_body(response).await["error"]["code"],
-        json!("measurement_not_available")
+        json!("invalid_json")
     );
 }
 

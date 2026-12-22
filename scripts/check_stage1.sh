@@ -38,7 +38,7 @@ structure() {
 }
 say "Rusif Stage 1 readiness"
 say "Timestamp UTC: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-say "Scope: local web server, configuration dry run, no DNS measurement."
+say "Scope: local web shell and dry-run compatibility; all current Rust tests (loopback DNS permitted)."
 check "Repository structure" structure
 check "Git" git --version
 if command -v node >/dev/null 2>&1; then
@@ -73,4 +73,4 @@ if ((fail > 0 || blocked > 0)); then
   say "Stage 1: NOT READY"
   exit 1
 fi
-say "Stage 1: READY (local UI and dry-run configuration only)"
+say "Stage 1: READY (local UI and dry-run configuration compatibility)"

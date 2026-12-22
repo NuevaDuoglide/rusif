@@ -28,7 +28,7 @@
           <h1 id="scan-heading">New scan</h1>
           <p>Configure a DNS measurement across one or more resolvers.</p>
         </div>
-        <div class="stage-label">STAGE 01 · PLANNING</div>
+        <div class="stage-label">STAGE 05 · LOCAL API</div>
       </div>
 
       <form id="scan-form">
@@ -125,7 +125,7 @@ icann.org</textarea>
           </div>
           <div class="action-side">
             <button id="validate-button" class="primary-button" type="submit" disabled>Validate plan</button>
-            <small>Stage 1 does not send DNS packets.</small>
+            <small>Plan validation does not send DNS packets.</small>
           </div>
         </div>
         <p class="form-message" id="form-message" aria-live="polite" hidden></p>
@@ -152,11 +152,11 @@ icann.org</textarea>
     <section id="results-view" data-view="results" aria-labelledby="results-heading" hidden>
       <div class="page-heading">
         <div><p class="eyebrow">DNS DIAGNOSTICS / LOCAL</p><h1 id="results-heading">Results</h1></div>
-        <div class="stage-label">STAGE 01 · PLANNING</div>
+        <div class="stage-label">STAGE 05 · LOCAL API</div>
       </div>
       <div class="empty-state">
         <h2>No measurements yet</h2>
-        <p>Live DNS measurements are introduced after the packet and transport modules are implemented. You can validate and export a scan plan now.</p>
+        <p>Live measurements are available through the local scan API. The browser results interface will be connected in Stage 6.</p>
         <a href="#scan" class="secondary-button">New scan</a>
       </div>
     </section>
@@ -169,9 +169,9 @@ icann.org</textarea>
         <h2>Purpose</h2>
         <p>Rusif is a Rust-powered DNS diagnostics utility for measuring resolver reliability, latency and response consistency from a defined network vantage point.</p>
         <h2>Current capabilities</h2>
-        <p>Stage 1 validates scan configurations, estimates workload, and exports a JSON plan. It does not query DNS servers, measure latency, or create measurement reports.</p>
+        <p>Rusif validates and exports scan plans here. The local API can run DNS scans and return a JSON report. Browser scan controls and results are planned for Stage 6.</p>
         <h2>Methodology</h2>
-        <p>Later stages will record valid replies, timeouts and DNS response-code differences. Different answers can be legitimate and do not alone establish interference.</p>
+        <p>The engine records valid replies, timeouts and DNS response-code differences. Different answers can be legitimate and do not alone establish interference.</p>
         <h2>Local mode</h2>
         <p>The Rust backend listens on loopback only. No database, external frontend dependencies, or public hosting are required.</p>
       </div>
@@ -180,7 +180,7 @@ icann.org</textarea>
   <footer class="footer">
     <div class="footer-inner">
       <span>RUSIF <span id="footer-version">0.1.0</span> / Local diagnostics</span>
-      <span>Stage 1 · No DNS traffic</span>
+      <span>Stage 5 · Local API</span>
     </div>
   </footer>
 </body>

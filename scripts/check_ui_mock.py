@@ -42,8 +42,8 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_payload(200, mime, (WEB / name).read_bytes())
         elif self.path == "/api/v1/health":
             self.send_json(200, {
-                "name": "Rusif", "version": "0.1.0", "stage": 1,
-                "mode": "local", "status": "ready", "measurement_enabled": False,
+                "name": "Rusif", "version": "0.1.0", "stage": 5,
+                "mode": "local", "status": "ready", "measurement_enabled": True,
             })
         else:
             self.send_json(404, {"error": {"message": "Not found"}})
@@ -89,7 +89,7 @@ def main():
             expect(page.locator("#runtime-status")).to_have_text("LOCAL / READY")
             expect(page.locator("#planned-count")).to_have_text("30")
             expect(page.get_by_role("button", name="Validate plan")).to_be_enabled()
-            page.screenshot(path=str(SHOTS / "stage1_mock_desktop.png"), full_page=True)
+            page.screenshot(path=str(SHOTS / "stage5_mock_desktop.png"), full_page=True)
             print("PASS: desktop shell, health fixture, default workload")
 
             page.locator('input[value="AAAA"]').check()
@@ -99,7 +99,7 @@ def main():
             page.get_by_role("button", name="Validate plan").click()
             expect(page.locator("#plan-panel")).to_be_visible()
             expect(page.locator("#plan-attempts")).to_have_text("60")
-            page.screenshot(path=str(SHOTS / "stage1_mock_validated_plan.png"), full_page=True)
+            page.screenshot(path=str(SHOTS / "stage5_mock_validated_plan.png"), full_page=True)
             print("PASS: record selection, advanced settings, validated fixture response")
 
             with page.expect_download() as download:
@@ -138,7 +138,7 @@ def main():
             mobile.goto(url)
             expect(mobile.locator("#runtime-status")).to_have_text("LOCAL / READY")
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            mobile.screenshot(path=str(SHOTS / "stage1_mock_mobile.png"), full_page=True)
+            mobile.screenshot(path=str(SHOTS / "stage5_mock_mobile.png"), full_page=True)
             print("PASS: narrow viewport without horizontal page overflow")
 
             offline = browser.new_page()

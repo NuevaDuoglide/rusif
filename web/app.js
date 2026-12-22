@@ -183,7 +183,7 @@ async function initializeHealth() {
     const response = await fetch("/api/v1/health", { cache: "no-store" });
     if (!response.ok) throw new Error("Health endpoint unavailable.");
     const health = await response.json();
-    if (health.stage !== 1 || health.measurement_enabled !== false || health.status !== "ready") {
+    if (health.stage !== 5 || health.measurement_enabled !== true || health.status !== "ready") {
       throw new Error("Unexpected runtime state.");
     }
     healthReady = true;
@@ -193,7 +193,7 @@ async function initializeHealth() {
   } catch (error) {
     healthReady = false;
     byId("runtime-status").textContent = "BACKEND OFFLINE";
-    displayMessage("Cannot connect to the Rusif Stage 1 backend. Start the local server and reload.");
+    displayMessage("Cannot connect to the Rusif local backend. Start the local server and reload.");
   }
   updateEstimate();
 }
